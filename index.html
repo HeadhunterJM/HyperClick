@@ -1,0 +1,821 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>HyperClick — GD-lite (Spider & UFO)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    html,body{height:100%;margin:0;font-family:Arial,Helvetica,sans-serif;background:#111;color:#eee}
+    .wrap{display:flex;gap:16px;padding:12px}
+    canvas{background:#0b1220;border:4px solid #222;border-radius:6px}
+    .ui{width:320px}
+    .panel{background:#0f1720;padding:12px;border-radius:8px}
+    button,input,select,textarea{width:100%;margin:6px 0;padding:8px;border-radius:6px;border:1px solid #333;background:#071126;color:#eee}
+    .row{display:flex;gap:8px}
+    label{font-size:13px}
+    .small{width:auto;padding:6px}
+    .saved-list{max-height:120px;overflow:auto;border:1px solid #222;padding:6px}
+    .death-overlay{position:fixed;left:0;top:0;width:100%;height:100%;display:none;align-items:center;justify-content:center;pointer-events:none;background:rgba(0,0,0,0.85);z-index:99999;transition:background 0.4s}
+    .death-overlay.show{display:flex;pointer-events:auto}
+    .death-overlay .death-box{pointer-events:auto;background:rgba(20,0,0,0.98);border:6px solid #ff3333;padding:60px 40px;border-radius:16px;box-shadow:0 0 60px rgba(255,0,0,0.6),inset 0 0 30px rgba(255,0,0,0.2);color:#ff6666;text-align:center;transform:scale(0.3);opacity:0;transition:opacity 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)}
+    .death-overlay .death-box h2{font-size:120px;margin:0 0 20px 0;text-shadow:0 0 30px #ff0000, 0 0 60px #ff0000;letter-spacing:8px;animation:deathPulse 0.8s infinite}
+    .death-overlay .death-box p{font-size:36px;margin:0;text-shadow:0 0 15px #ff0000}
+    @keyframes deathPulse{0%{transform:scale(1);text-shadow:0 0 30px #ff0000, 0 0 60px #ff0000}50%{transform:scale(1.05);text-shadow:0 0 40px #ff0000, 0 0 80px #ff0000}100%{transform:scale(1);text-shadow:0 0 30px #ff0000, 0 0 60px #ff0000}}
+    .death-overlay.show .death-box{opacity:1;transform:scale(1)}
+    .pause-overlay{position:fixed;left:0;top:0;width:100%;height:100%;display:none;align-items:center;justify-content:center;pointer-events:none;background:rgba(0,0,0,0.7);z-index:99998}
+    .pause-overlay.show{display:flex;pointer-events:auto}
+    .pause-box{pointer-events:auto;background:rgba(15,23,32,0.98);border:4px solid #44aaff;padding:40px;border-radius:16px;box-shadow:0 0 30px rgba(68,170,255,0.4);color:#44aaff;text-align:center}
+    .pause-box h2{font-size:48px;margin:0 0 20px 0;letter-spacing:4px}
+    .pause-box p{font-size:16px;margin:10px 0;color:#9fb4c7}
+    .pause-box button{width:auto;padding:10px 20px;margin:10px 5px}
+    .win-overlay{position:fixed;left:0;top:0;width:100%;height:100%;display:none;align-items:center;justify-content:center;pointer-events:none;background:rgba(0,0,0,0.7);z-index:99997}
+    .win-overlay.show{display:flex;pointer-events:auto}
+    .win-box{pointer-events:auto;background:rgba(10,18,24,0.98);border:4px solid #7c3aed;padding:40px;border-radius:16px;box-shadow:0 0 30px rgba(124,58,237,0.4);color:#c4b5fd;text-align:center}
+    .win-box h2{font-size:42px;margin:0 0 16px 0;letter-spacing:3px}
+    .win-box p{font-size:16px;margin:10px 0;color:#e9d5ff}
+    .win-box button{width:auto;padding:10px 20px;margin:10px 5px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <canvas id="c" width="900" height="420"></canvas>
+    <div id="pauseOverlay" class="pause-overlay">
+      <div class="pause-box">
+        <h2>⏸ PAUSED</h2>
+        <p>Game is paused</p>
+        <button id="resume" class="small">Resume</button>
+        <button id="pauseExit" class="small">Exit</button>
+      </div>
+    </div>
+    <div id="winOverlay" class="win-overlay">
+      <div class="win-box">
+        <h2>✨ LEVEL COMPLETE ✨</h2>
+        <p>You reached the portal!</p>
+        <button id="winReplay" class="small">Play Again</button>
+        <button id="winExit" class="small">Exit</button>
+      </div>
+    </div>
+    <div id="deathOverlay" class="death-overlay">
+      <div class="death-box">
+        <h2>💀 YOU DIED 💀</h2>
+        <p style="font-size:24px;margin:20px 0">Game Over!</p>
+        <div class="row">
+          <button id="retry" class="small" style="font-size:18px;padding:12px 30px">Retry</button>
+          <button id="exit" class="small" style="font-size:18px;padding:12px 30px">Exit</button>
+        </div>
+      </div>
+    </div>
+    <div class="ui">
+      <div class="panel">
+        <h3>HyperClick — GD-lite</h3>
+        <label>Mode</label>
+        <div class="row">
+          <select id="mode"><option value="spider">Spider</option><option value="ufo">UFO</option></select>
+          <button id="pause" class="small" style="display:none">⏸ Pause</button>
+        </div>
+        <div class="row">
+          <button id="play">Play</button>
+          <button id="edit">Editor</button>
+          <button id="reset" class="small">Reset</button>
+        </div>
+        <label>Speed</label>
+        <input id="speed" type="range" min="3" max="12" value="6" />
+        <label>Level</label>
+        <select id="savedLevels"></select>
+        <div class="row">
+          <button id="save">Save</button>
+          <button id="export" class="small">Export</button>
+        </div>
+        <label>Import JSON</label>
+        <textarea id="importData" rows="3" placeholder='Paste level JSON here'></textarea>
+        <button id="import">Import</button>
+      </div>
+      <div class="panel" style="margin-top:12px">
+        <h4>Editor</h4>
+        <label>Tool</label>
+        <div class="row">
+          <select id="tool">
+            <option value="place">Place</option>
+            <option value="select">Select/Move</option>
+            <option value="erase">Erase</option>
+          </select>
+          <select id="objectType">
+            <option value="block">Block</option>
+            <option value="spike">Spike</option>
+            <option value="platform">Platform</option>
+            <option value="ball">Ball (Bouncy)</option>
+            <option value="decoration">Decoration</option>
+            <option value="portal">Portal (End)</option>
+          </select>
+        </div>
+        <label>Grid & Snap</label>
+        <div class="row">
+          <input id="gridSize" type="number" min="8" value="40" />
+          <label style="width:auto"><input id="snapToggle" type="checkbox" checked /> Snap</label>
+        </div>
+        <label>Camera / Zoom</label>
+        <div class="row">
+          <button id="zoomIn" class="small">+</button>
+          <button id="zoomOut" class="small">-</button>
+          <button id="fitView" class="small">Fit</button>
+        </div>
+        <div style="margin-top:8px">
+          <label>Shortcuts:</label>
+          <div style="font-size:12px;color:#99a">Click: place / select · Drag: move · Delete: remove · R: rotate · H: toggle hitboxes · Ctrl+C/V: copy/paste · Space+drag: pan</div>
+        </div>
+        <label style="margin-top:8px">Preview / Objects</label>
+        <div class="saved-list" id="editorPreview"></div>
+        <div class="row">
+          <button id="clearBlocks" class="small">Clear</button>
+          <button id="exportFile" class="small">Download JSON</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script src="assets/sprites.js"></script>
+<script>
+// Simple Geometry Dash-like prototype with Spider and UFO modes
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, groundY;
+
+// Player sprite (spider) frames - SVG spider with 8 legs
+const spiderSprite1 = new Image();
+spiderSprite1.src = `data:image/svg+xml,%3Csvg width="32" height="32" xmlns="http://www.w3.org/2000/svg"%3E%3Cg%3E%3C!-- Legs (4 on left) --%3E%3Cpath d="M 8 12 L 2 8" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3Cpath d="M 8 14 L 1 13" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3Cpath d="M 8 18 L 1 19" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3Cpath d="M 8 20 L 2 24" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3C!-- Legs (4 on right) --%3E%3Cpath d="M 24 12 L 30 8" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3Cpath d="M 24 14 L 31 13" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3Cpath d="M 24 18 L 31 19" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3Cpath d="M 24 20 L 30 24" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3C!-- Body --%3E%3Cellipse cx="16" cy="16" rx="8" ry="10" fill="%23333"/%3E%3C!-- Head --%3E%3Ccircle cx="16" cy="10" r="5" fill="%23222"/%3E%3C!-- Eyes --%3E%3Ccircle cx="14" cy="9" r="1.5" fill="%23f00"/%3E%3Ccircle cx="18" cy="9" r="1.5" fill="%23f00"/%3E%3C/g%3E%3C/svg%3E`;
+const spiderSprite2 = new Image();
+spiderSprite2.src = `data:image/svg+xml,%3Csvg width="32" height="32" xmlns="http://www.w3.org/2000/svg"%3E%3Cg%3E%3C!-- Legs (4 on left, different positions) --%3E%3Cpath d="M 8 12 L 2 6" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3Cpath d="M 8 14 L 0 12" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3Cpath d="M 8 18 L 0 20" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3Cpath d="M 8 20 L 2 26" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3C!-- Legs (4 on right, different positions) --%3E%3Cpath d="M 24 12 L 30 6" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3Cpath d="M 24 14 L 32 12" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3Cpath d="M 24 18 L 32 20" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3Cpath d="M 24 20 L 30 26" stroke="%23222" stroke-width="1.5" fill="none"/%3E%3C!-- Body --%3E%3Cellipse cx="16" cy="16" rx="8" ry="10" fill="%23333"/%3E%3C!-- Head --%3E%3Ccircle cx="16" cy="10" r="5" fill="%23222"/%3E%3C!-- Eyes --%3E%3Ccircle cx="14" cy="9" r="1.5" fill="%23f00"/%3E%3Ccircle cx="18" cy="9" r="1.5" fill="%23f00"/%3E%3C/g%3E%3C/svg%3E`;
+
+function initCanvasSize(){
+  W = canvas.width;
+  H = canvas.height;
+  groundY = Math.floor(H - 100);
+}
+initCanvasSize();
+let playing = false, editing = false, paused = false;
+let mode = 'spider';
+let speed = 6;
+let gravity = 0.8;
+let level = { obstacles: [] };
+let savedKey = 'hyperclick_levels_v1';
+let player = { x:120, y:groundY-48, vy:0, w:48, h:48, onGround:true, facing:0, onCeiling:false, wasPressingLastFrame:false };
+let t = 0;
+let prePlayLevel = null;
+let isDead = false;
+
+// UI refs
+const elMode = document.getElementById('mode');
+const btnPlay = document.getElementById('play');
+const btnPause = document.getElementById('pause');
+const btnEdit = document.getElementById('edit');
+const btnReset = document.getElementById('reset');
+const speedInput = document.getElementById('speed');
+const savedLevels = document.getElementById('savedLevels');
+const saveBtn = document.getElementById('save');
+const exportBtn = document.getElementById('export');
+const importBtn = document.getElementById('import');
+const importData = document.getElementById('importData');
+const clearBlocks = document.getElementById('clearBlocks');
+const editorPreview = document.getElementById('editorPreview');
+const toolSelect = document.getElementById('tool');
+const objectType = document.getElementById('objectType');
+const gridSizeInput = document.getElementById('gridSize');
+const snapToggle = document.getElementById('snapToggle');
+const zoomIn = document.getElementById('zoomIn');
+const zoomOut = document.getElementById('zoomOut');
+const fitView = document.getElementById('fitView');
+const exportFile = document.getElementById('exportFile');
+
+function resetPlayer(){ player.x = 120; player.y = groundY - player.h; player.vy = 0; player.onGround = true; player.facing = 0; player.onCeiling = false; player.wasPressingLastFrame = false; }
+resetPlayer();
+
+function spawnObstacle(x,w=48,h=48,y=0,type='block'){ // y=0 => ground
+  level.obstacles.push({x, w, h, y, type});
+}
+
+function loadSaved(){
+  savedLevels.innerHTML = '';
+  const data = JSON.parse(localStorage.getItem(savedKey)||'{}');
+  for(const name in data){
+    const opt = document.createElement('option'); opt.value = name; opt.textContent = name; savedLevels.appendChild(opt);
+  }
+}
+
+async function loadDefaultLevel(){
+  try {
+    const response = await fetch('/levels/default.json');
+    if(response.ok) {
+      level = await response.json();
+      refreshEditorPreview();
+      console.log('Loaded default level with', level.obstacles.length, 'obstacles');
+      return true;
+    }
+  } catch(e) {
+    console.error('Failed to load default level:', e.message);
+  }
+  return false;
+}
+
+async function loadLevelFromFile(filename){
+  try {
+    const response = await fetch(`/levels/${filename}`);
+    if(response.ok) {
+      level = await response.json();
+      refreshEditorPreview();
+      console.log('Loaded level', filename);
+      return true;
+    }
+  } catch(e) {
+    console.error('Failed to load level file:', e.message);
+  }
+  return false;
+}
+
+loadSaved();
+
+function saveCurrent(){
+  const data = JSON.parse(localStorage.getItem(savedKey)||'{}');
+  const name = prompt('Level name', 'level-'+Date.now());
+  if(!name) return;
+  data[name] = JSON.stringify(level);
+  localStorage.setItem(savedKey, JSON.stringify(data));
+  loadSaved();
+}
+
+function exportLevel(){
+  const txt = JSON.stringify(level);
+  importData.value = txt;
+  alert('Level JSON copied to textarea — you can copy it.');
+}
+
+function importLevel(){
+  try{
+    const obj = JSON.parse(importData.value);
+    level = obj;
+    refreshEditorPreview();
+    alert('Imported level');
+  }catch(e){ alert('Invalid JSON'); }
+}
+
+function refreshEditorPreview(){
+  editorPreview.innerHTML = '';
+  if(level.obstacles.length===0){ editorPreview.textContent = 'No obstacles'; return; }
+  level.obstacles.slice().sort((a,b)=>a.x-b.x).forEach((o,i)=>{
+    const d = document.createElement('div'); d.textContent = `${i+1}: x=${o.x} w=${o.w} h=${o.h} y=${o.y}`; d.style.padding='4px'; d.style.borderBottom='1px solid #222'; editorPreview.appendChild(d);
+  });
+}
+refreshEditorPreview();
+
+function enterFullscreen(){
+  if (canvas.requestFullscreen) return canvas.requestFullscreen();
+  if (canvas.webkitRequestFullscreen) return canvas.webkitRequestFullscreen();
+  if (canvas.mozRequestFullScreen) return canvas.mozRequestFullScreen();
+  return Promise.resolve();
+}
+
+function playLevel(){
+  // snapshot level so we can retry
+  try{ prePlayLevel = JSON.parse(JSON.stringify(level)); }catch(e){ prePlayLevel = null; }
+  isDead = false;
+  paused = false;
+  playing = true; editing = false; t=0; resetPlayer();
+  btnPause.style.display = 'block';
+  const winOverlay = document.getElementById('winOverlay');
+  if(winOverlay) winOverlay.classList.remove('show');
+  // request fullscreen and hide UI when active
+  enterFullscreen().catch(()=>{});
+}
+function enterEditor(){ editing = true; playing = false; camX = 0; camY = 0; scale = 1; selected = null; btnPause.style.display = 'none'; refreshEditorPreview(); }
+
+function togglePause(){
+  if(!playing) return;
+  paused = !paused;
+  const overlay = document.getElementById('pauseOverlay');
+  if(paused){
+    overlay.classList.add('show');
+  } else {
+    overlay.classList.remove('show');
+  }
+}
+
+btnPlay.onclick = ()=>{ playLevel(); };
+btnPause.onclick = ()=>{ togglePause(); };
+btnEdit.onclick = ()=>{ enterEditor(); };
+btnReset.onclick = ()=>{ level={obstacles:[]}; refreshEditorPreview(); };
+saveBtn.onclick = saveCurrent;
+exportBtn.onclick = exportLevel;
+importBtn.onclick = importLevel;
+if(clearBlocks) clearBlocks.onclick = ()=>{ level.obstacles=[]; refreshEditorPreview(); };
+if(exportFile) exportFile.onclick = ()=>{ const dataStr = JSON.stringify(level); const blob = new Blob([dataStr],{type:'application/json'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'level.json'; a.click(); URL.revokeObjectURL(url); };
+
+elMode.onchange = ()=>{ mode = elMode.value; };
+speedInput.oninput = ()=>{ speed = parseInt(speedInput.value); };
+
+// Editor camera & grid
+let camX = 0, camY = 0, scale = 1;
+let gridSize = parseInt(gridSizeInput.value||32);
+let snap = snapToggle.checked;
+let selected = null;
+let clipboard = null;
+let dragging = false, dragOffset = {x:0,y:0};
+let showHitboxes = true; // Toggle hitbox visualization
+
+function screenToWorld(mx,my){ const rect = canvas.getBoundingClientRect(); const x = (mx - rect.left) / scale + camX; const y = (my - rect.top) / scale + camY; return {x,y}; }
+function worldToScreen(wx,wy){ const rect = canvas.getBoundingClientRect(); return { x: (wx - camX) * scale + rect.left, y: (wy - camY) * scale + rect.top }; }
+
+function snapToGrid(v){ if(!snap) return v; return Math.round(v / gridSize) * gridSize; }
+
+gridSizeInput.onchange = ()=>{ gridSize = Math.max(8, parseInt(gridSizeInput.value)||40); };
+snapToggle.onchange = ()=>{ snap = snapToggle.checked; };
+zoomIn.onclick = ()=>{ scale = Math.min(4, scale * 1.15); };
+zoomOut.onclick = ()=>{ scale = Math.max(0.25, scale / 1.15); };
+fitView.onclick = ()=>{ camX = 0; camY = 0; scale = 1; };
+
+// Hit test for objects (simple AABB with rotation ignored for selection simplicity)
+function findObjectAt(wx,wy){ for(let i=level.obstacles.length-1;i>=0;i--){ const o = level.obstacles[i]; const ox = o.x, oy = (o.y===0?groundY-o.h:o.y), ow=o.w, oh=o.h; if(wx>=ox && wx<=ox+ow && wy>=oy && wy<=oy+oh) return {obj:o,index:i}; } return null; }
+
+// Mouse interactions
+canvas.addEventListener('mousedown', (e)=>{
+  console.log('[MOUSEDOWN EVENT] fired - button=' + e.button + ' editing=' + editing + ' clientX=' + e.clientX + ' clientY=' + e.clientY);
+  const w = screenToWorld(e.clientX,e.clientY);
+  console.log('[MOUSEDOWN] world coords:', w, 'camX:', camX, 'camY:', camY, 'scale:', scale);
+  if(editing){
+    const tool = toolSelect.value;
+    console.log('[EDITOR MODE] tool=' + tool);
+    if(e.button===1 || (e.button===0 && e.ctrlKey) ){ // middle or ctrl+click -> start pan
+      console.log('[PAN MODE]');
+      dragging = 'pan'; dragOffset.x = e.clientX; dragOffset.y = e.clientY; return;
+    }
+    if(tool==='place' && e.button===0){
+      const type = objectType.value;
+      const nw = 48;
+      const nh = 48;
+      let ox = snapToGrid(w.x);
+      let oy = snapToGrid(w.y);
+      console.log('[PLACING] type=' + type + ' ox=' + ox + ' oy=' + oy + ' nw=' + nw + ' nh=' + nh);
+      level.obstacles.push({id:Date.now(), type, x:ox, y: oy, w:nw, h:nh, rot:0});
+      console.log('[PLACE SUCCESS] total now: ' + level.obstacles.length);
+      refreshEditorPreview();
+      return;
+    }
+    if(tool==='select'){ const hit = findObjectAt(w.x,w.y); if(hit){ selected = hit.obj; dragging='move'; dragOffset.x = w.x - selected.x; dragOffset.y = w.y - (selected.y); } else { selected = null; } }
+    if(tool==='erase'){ const hit = findObjectAt(w.x,w.y); if(hit){ level.obstacles.splice(hit.index,1); refreshEditorPreview(); } }
+  }
+});
+
+canvas.addEventListener('mousemove', (e)=>{
+  const w = screenToWorld(e.clientX,e.clientY);
+  if(editing){
+    if(dragging==='move' && selected){ selected.x = snapToGrid(w.x - dragOffset.x); selected.y = snapToGrid(w.y - dragOffset.y); if(selected.y<0) selected.y=0; }
+    if(dragging==='pan'){ const dx = (dragOffset.x - e.clientX)/scale; const dy = (dragOffset.y - e.clientY)/scale; camX += dx; camY += dy; dragOffset.x = e.clientX; dragOffset.y = e.clientY; }
+  }
+});
+
+canvas.addEventListener('mouseup', (e)=>{ dragging = false; });
+
+canvas.addEventListener('wheel', (e)=>{ if(!editing) return; const delta = Math.sign(e.deltaY); const old = scale; if(delta>0) scale = Math.max(0.25, scale/1.12); else scale = Math.min(4, scale*1.12); e.preventDefault(); });
+
+// Keyboard shortcuts
+window.addEventListener('keydown', (e)=>{
+  // Global shortcuts
+  if(e.code==='Space' && !editing) pressing=true;
+  if(e.code==='KeyE' && !playing) enterEditor();
+  if(e.code==='KeyP' && !editing) playLevel();
+  
+  // Editor-only shortcuts
+  if(!editing) return;
+  if(e.key==='Delete' || e.key==='Backspace'){ if(selected){ const i = level.obstacles.indexOf(selected); if(i>=0) level.obstacles.splice(i,1); selected=null; refreshEditorPreview(); } }
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='c'){ if(selected){ clipboard = JSON.parse(JSON.stringify(selected)); } }
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='v'){ if(clipboard){ const copy = JSON.parse(JSON.stringify(clipboard)); copy.id = Date.now(); copy.x += gridSize; copy.y += gridSize; level.obstacles.push(copy); refreshEditorPreview(); } }
+  if(e.key.toLowerCase()==='r'){ if(selected){ selected.rot = (selected.rot||0) + 45; } }
+  if(e.key.toLowerCase()==='h'){ showHitboxes = !showHitboxes; } // Toggle hitbox display
+});
+
+// Drawing function - merged for both editor and play modes
+function draw(){
+  if(editing){
+    // Editor drawing with camera transform
+    ctx.save();
+    ctx.setTransform(scale,0,0,scale,-camX*scale,-camY*scale);
+    ctx.clearRect(camX,camY,canvas.width/scale,canvas.height/scale);
+    // background
+    ctx.fillStyle='#0b1220'; ctx.fillRect(camX,camY,canvas.width/scale,canvas.height/scale);
+    // grid
+    ctx.strokeStyle='rgba(180,180,200,0.03)'; ctx.lineWidth = 1/scale; 
+    for(let gx = Math.floor((camX)/gridSize)*gridSize; gx < camX + canvas.width/scale + gridSize; gx+=gridSize){ 
+      ctx.beginPath(); ctx.moveTo(gx, camY); ctx.lineTo(gx, camY + canvas.height/scale); ctx.stroke(); 
+    } 
+    for(let gy = Math.floor((camY)/gridSize)*gridSize; gy < camY + canvas.height/scale + gridSize; gy+=gridSize){ 
+      ctx.beginPath(); ctx.moveTo(camX, gy); ctx.lineTo(camX + canvas.width/scale, gy); ctx.stroke(); 
+    }
+    // ground
+    ctx.fillStyle='#0f2b3b'; ctx.fillRect(camX, groundY, canvas.width/scale, canvas.height/scale - groundY);
+    // obstacles
+    for(const o of level.obstacles){ 
+      const ox=o.x, oy=(o.y===0?groundY-o.h:o.y); 
+      ctx.save(); 
+      ctx.translate(ox + o.w/2, oy + o.h/2); 
+      ctx.rotate((o.rot||0) * Math.PI/180);
+      ctx.scale(scale, scale);
+      
+      // Draw sprite if available, otherwise fallback to color
+      const sprite = spriteCache[o.type];
+      if(sprite && sprite.complete){
+        ctx.drawImage(sprite, -o.w/2, -o.h/2, o.w, o.h);
+      } else {
+        // Fallback colors if sprite not loaded
+        if(o.type==='block'){ 
+          ctx.fillStyle='#8b7355'; 
+          ctx.fillRect(-o.w/2,-o.h/2,o.w,o.h);
+          ctx.fillStyle='#5fa643'; 
+          ctx.fillRect(-o.w/2,-o.h/2,o.w,o.h/4);
+        } else if(o.type==='platform'){
+          ctx.fillStyle='#44aaff'; 
+          ctx.fillRect(-o.w/2,-o.h/2,o.w,o.h);
+        } else if(o.type==='ball'){
+          ctx.fillStyle='#ffdd00'; 
+          ctx.beginPath(); 
+          ctx.arc(0, 0, o.w/2, 0, Math.PI*2); 
+          ctx.fill();
+          ctx.strokeStyle='#ffaa00'; ctx.lineWidth=2; ctx.stroke();
+        } else { 
+          ctx.fillStyle='#6fb3ff'; 
+          ctx.fillRect(-o.w/2,-o.h/2,o.w,o.h);
+        } 
+      }
+      
+      // Show selection highlight
+      if(selected===o){ 
+        ctx.strokeStyle='#ffff88'; 
+        ctx.lineWidth = 3; 
+        ctx.strokeRect(-o.w/2,-o.h/2,o.w,o.h); 
+      } 
+      ctx.restore();
+    }
+    // HUD
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.fillStyle='#9fb4c7'; ctx.font='14px monospace'; ctx.fillText('Mode: '+mode,10,20);
+    ctx.fillText('Speed: '+speed,10,38);
+    ctx.restore();
+  } else if(playing) {
+    // Play mode drawing
+    ctx.clearRect(0,0,W,H);
+    // background
+    ctx.fillStyle='#0b1220'; ctx.fillRect(0,0,W,H);
+    // ground
+    ctx.fillStyle='#0f2b3b'; ctx.fillRect(0,groundY,W,H-groundY);
+    // obstacles
+    for(const o of level.obstacles){ 
+      const ox=o.x, oy=o.y===0?groundY - o.h : o.y;
+      
+      // Draw sprite if available
+      const sprite = spriteCache[o.type];
+      if(sprite && sprite.complete){
+        ctx.save();
+        ctx.translate(ox + o.w/2, oy + o.h/2);
+        ctx.rotate((o.rot||0) * Math.PI/180);
+        ctx.drawImage(sprite, -o.w/2, -o.h/2, o.w, o.h);
+        ctx.restore();
+      } else {
+        // Fallback rendering
+        if(o.type==='block'){ 
+          ctx.fillStyle='#8b7355'; ctx.fillRect(ox,oy,o.w,o.h);
+          ctx.fillStyle='#5fa643'; ctx.fillRect(ox,oy,o.w,o.h/4);
+        } else if(o.type==='platform'){
+          ctx.fillStyle='#44aaff'; ctx.fillRect(ox,oy,o.w,o.h);
+        } else if(o.type==='ball'){
+          ctx.fillStyle='#ffdd00'; 
+          ctx.beginPath(); 
+          ctx.arc(ox + o.w/2, oy + o.h/2, o.w/2, 0, Math.PI*2); 
+          ctx.fill();
+          ctx.strokeStyle='#ffaa00'; ctx.lineWidth=2; ctx.stroke();
+        } else {
+          ctx.fillStyle='#6fb3ff'; ctx.fillRect(ox,oy,o.w,o.h);
+        }
+      }
+    }
+    // player
+    ctx.save();
+    ctx.translate(player.x + player.w/2, player.y + player.h/2);
+    ctx.rotate(player.facing);
+    if(mode === 'spider' && (spiderSprite1.complete || spiderSprite2.complete)){
+      const spiderScale = 1.4;
+      const frameIndex = Math.floor(t / 8) % 2;
+      const frame = frameIndex === 0 ? spiderSprite1 : spiderSprite2;
+      if(frame.complete){
+        ctx.drawImage(
+          frame,
+          -(player.w * spiderScale)/2,
+          -(player.h * spiderScale)/2,
+          player.w * spiderScale,
+          player.h * spiderScale
+        );
+      } else {
+        ctx.font = 'bold 72px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('🦍', 0, 0);
+      }
+    } else {
+      ctx.font = 'bold 72px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🦍', 0, 0);
+    }
+    ctx.restore();
+    // HUD
+    ctx.fillStyle='#9fb4c7'; ctx.font='14px monospace'; ctx.fillText('Mode: '+mode,10,20);
+    ctx.fillText('Speed: '+speed,10,38);
+  } else {
+    // Idle state (neither playing nor editing) - show level preview
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='#0b1220'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#0f2b3b'; ctx.fillRect(0,groundY,W,H-groundY);
+    
+    // Draw obstacles preview
+    for(const o of level.obstacles){ 
+      const ox=o.x, oy=o.y===0?groundY - o.h : o.y;
+      const sprite = spriteCache[o.type];
+      if(sprite && sprite.complete){
+        ctx.save();
+        ctx.translate(ox + o.w/2, oy + o.h/2);
+        ctx.rotate((o.rot||0) * Math.PI/180);
+        ctx.drawImage(sprite, -o.w/2, -o.h/2, o.w, o.h);
+        ctx.restore();
+      } else {
+        if(o.type==='block'){ 
+          ctx.fillStyle='#8b7355'; ctx.fillRect(ox,oy,o.w,o.h);
+          ctx.fillStyle='#5fa643'; ctx.fillRect(ox,oy,o.w,o.h/4);
+        } else if(o.type==='platform'){
+          ctx.fillStyle='#44aaff'; ctx.fillRect(ox,oy,o.w,o.h);
+        } else if(o.type==='ball'){
+          ctx.fillStyle='#ffdd00'; 
+          ctx.beginPath(); 
+          ctx.arc(ox + o.w/2, oy + o.h/2, o.w/2, 0, Math.PI*2); 
+          ctx.fill();
+          ctx.strokeStyle='#ffaa00'; ctx.lineWidth=2; ctx.stroke();
+        } else {
+          ctx.fillStyle='#6fb3ff'; ctx.fillRect(ox,oy,o.w,o.h);
+        }
+      }
+    }
+    
+    // Draw spider at starting position
+    ctx.save();
+    ctx.translate(player.x + player.w/2, player.y + player.h/2);
+    if(spiderSprite1.complete){
+      ctx.drawImage(spiderSprite1, -(player.w * 1.4)/2, -(player.h * 1.4)/2, player.w * 1.4, player.h * 1.4);
+    } else {
+      ctx.font = 'bold 72px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🦍', 0, 0);
+    }
+    ctx.restore();
+    
+    // Show instructions
+    ctx.fillStyle='#9fb4c7'; ctx.font='18px monospace';
+    ctx.fillText('Press PLAY to start or EDITOR to create level',10,H-20);
+  }
+}
+
+
+// Input: mouse/touch controls. For spider: toggle gravity on press. For UFO: apply upward thrust while pressed.
+let pressing = false;
+canvas.addEventListener('mousedown',()=>pressing=true);
+canvas.addEventListener('mouseup',()=>pressing=false);
+canvas.addEventListener('touchstart',e=>{ e.preventDefault(); pressing=true; });
+canvas.addEventListener('touchend',e=>{ e.preventDefault(); pressing=false; });
+
+function update(dt){
+  if(playing && !paused){
+    t += dt*speed*60/1000;
+    // movement: obstacles move left
+    level.obstacles.forEach(o=> o.x -= speed);
+    // player physics
+    if(mode==='spider'){
+      // spider: pressing toggles between ceiling and ground - ONE teleport per click
+      const justPressed = pressing && !player.wasPressingLastFrame;
+      if(justPressed){
+        if(player.onCeiling){
+          // teleport to ground
+          player.y = groundY - player.h;
+          player.vy = 0;
+          player.facing = 0;
+          player.onCeiling = false;
+        } else {
+          // teleport to ceiling upside down
+          player.y = 20;
+          player.vy = 0;
+          player.facing = Math.PI;
+          player.onCeiling = true;
+        }
+      }
+      // only apply gravity if NOT on ceiling
+      if(!player.onCeiling){
+        player.vy += gravity;
+      }
+      player.wasPressingLastFrame = pressing;
+    } else {
+      // ufo: each click adds upward thrust - stack clicks to go higher
+      const justPressed = pressing && !player.wasPressingLastFrame;
+      if(justPressed){ player.vy -= 1.2; }
+      player.vy += gravity;
+      player.facing = 0;
+      player.wasPressingLastFrame = pressing;
+    }
+    player.y += player.vy;
+    // clamp to ground and ceiling (only if not in special state)
+    if(!player.onCeiling && player.y + player.h > groundY){ player.y = groundY - player.h; player.vy = 0; player.onGround = true; }
+    if(player.onCeiling){ player.y = 20; player.vy = 0; }
+
+    // collision detection using hitboxes
+    for(const o of level.obstacles){
+      const hitbox = getObjectHitbox(o);
+      if(rectsOverlap(player.x, player.y, player.w, player.h, hitbox.x, hitbox.y, hitbox.w, hitbox.h)){
+        const objType = o.type || 'block'; // Default to block if no type
+        if(objType === 'portal'){
+          triggerWin();
+          break;
+        } else if(objType === 'ball'){
+          // Bounce off ball - reverse vertical velocity and push away
+          const ox = o.x;
+          player.vy = -Math.abs(player.vy) - 8;  // Strong bounce
+          if(player.x < ox) player.x = hitbox.x - player.w;  // Push left
+          else player.x = hitbox.x + hitbox.w;  // Push right
+        } else {
+          // All other types (spike, block, platform, decoration, etc.) kill the player
+          if(!isDead){ triggerDeath(); }
+          break;
+        }
+      }
+    }
+  }
+}
+
+function rectsOverlap(x1,y1,w1,h1,x2,y2,w2,h2){ return x1<w2+x2 && x1+w1>x2 && y1<h2+y2 && y1+h1>y2; }
+
+// Get hitbox for an object based on type
+function getObjectHitbox(o){
+  const ox = o.x, oy = o.y===0?groundY - o.h : o.y;
+  if(o.type === 'spike'){
+    // Spike hitbox: triangle shape approximated as AABB, but smaller/narrower
+    // The spike tip is at the center, edges at sides
+    return {
+      x: ox + o.w * 0.25,
+      y: oy,
+      w: o.w * 0.5,
+      h: o.h
+    };
+  } else if(o.type === 'block'){
+    // Block uses full AABB
+    return { x: ox, y: oy, w: o.w, h: o.h };
+  } else if(o.type === 'platform'){
+    // Platform uses full AABB
+    return { x: ox, y: oy, w: o.w, h: o.h };
+  } else if(o.type === 'ball'){
+    // Ball: use circular hitbox approximated as AABB
+    return { x: ox, y: oy, w: o.w, h: o.h };
+  } else {
+    // Default: full AABB
+    return { x: ox, y: oy, w: o.w, h: o.h };
+  }
+}
+
+let last = performance.now();
+function loop(now){ const dt = now-last; last=now; update(dt); draw(); requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+
+// Load selected saved level
+savedLevels.onchange = ()=>{
+  const name = savedLevels.value; if(!name) return;
+  const data = JSON.parse(localStorage.getItem(savedKey)||'{}');
+  try{ level = JSON.parse(data[name]); refreshEditorPreview(); alert('Loaded '+name); }catch(e){ alert('Failed to load'); }
+};
+
+// Initial demo obstacles
+async function initializeDemoLevel(){
+  if(level.obstacles.length===0){ 
+    // Try to load default level from files, otherwise create demo
+    const loaded = await loadDefaultLevel();
+    if(!loaded) {
+      // Create an interesting first level with staggered blocks and spikes
+      // Ground and ceiling obstacles are well separated horizontally
+      
+      // GROUND LEVEL (y=0)
+      spawnObstacle(400, 48, 48, 0, 'block');
+      spawnObstacle(700, 48, 48, 0, 'block');
+      spawnObstacle(1000, 48, 48, 0, 'block');
+      spawnObstacle(1300, 48, 48, 0, 'block');
+      spawnObstacle(1600, 48, 48, 0, 'block');
+      
+      // CEILING LEVEL (y=50) - FAR from ground obstacles so you have safe landing spots
+      spawnObstacle(550, 48, 48, 50, 'spike');
+      spawnObstacle(850, 48, 48, 50, 'spike');
+      spawnObstacle(1150, 48, 48, 50, 'spike');
+      spawnObstacle(1450, 48, 48, 50, 'spike');
+      spawnObstacle(1750, 48, 48, 50, 'spike');
+
+      // Ending portal
+      spawnObstacle(1950, 48, 48, 0, 'portal');
+      
+      refreshEditorPreview(); 
+    }
+  }
+}
+// Call it after page loads
+window.addEventListener('load', ()=> {
+  initializeDemoLevel().catch(e => console.error('Failed to initialize demo level:', e));
+});
+
+window.addEventListener('keyup',(e)=>{ if(e.code==='Space') pressing=false; });
+
+// Fullscreen and resize handling
+function resizeCanvasTo(w,h){
+  canvas.width = w; canvas.height = h; initCanvasSize();
+}
+
+document.addEventListener('fullscreenchange', ()=>{
+  const ui = document.querySelector('.ui');
+  if(document.fullscreenElement === canvas){
+    // hide UI and expand canvas
+    if(ui) ui.style.display = 'none';
+    resizeCanvasTo(window.innerWidth, window.innerHeight);
+  } else {
+    // show UI and restore default size
+    if(ui) ui.style.display = '';
+    canvas.width = 900; canvas.height = 420; initCanvasSize();
+  }
+});
+
+window.addEventListener('resize', ()=>{
+  if(document.fullscreenElement === canvas){ resizeCanvasTo(window.innerWidth, window.innerHeight); }
+});
+
+// Win overlay handling
+function triggerWin(){
+  playing = false;
+  paused = false;
+  const winOverlay = document.getElementById('winOverlay');
+  if(!winOverlay) return;
+  winOverlay.classList.add('show');
+}
+
+// Death animation and overlay handling
+function triggerDeath(){
+  isDead = true;
+  playing = false;
+  
+  // Flash red and auto-restart after brief delay
+  const canvas = document.getElementById('c');
+  const originalBg = canvas.style.backgroundColor;
+  canvas.style.backgroundColor = '#ff0000';
+  
+  setTimeout(() => {
+    canvas.style.backgroundColor = originalBg;
+    // Auto-restart the level
+    if(prePlayLevel) level = JSON.parse(JSON.stringify(prePlayLevel));
+    refreshEditorPreview();
+    setTimeout(() => { playLevel(); }, 100);
+  }, 300);
+}
+
+function hideDeathOverlay(){ const overlay = document.getElementById('deathOverlay'); if(!overlay) return; overlay.classList.remove('show'); setTimeout(()=>overlay.style.display='none',250); }
+
+document.getElementById('retry').addEventListener('click', ()=>{
+  if(prePlayLevel) level = JSON.parse(JSON.stringify(prePlayLevel));
+  refreshEditorPreview();
+  hideDeathOverlay();
+  setTimeout(()=>{ playLevel(); },150);
+});
+
+document.getElementById('exit').addEventListener('click', ()=>{
+  hideDeathOverlay();
+  try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
+});
+
+document.getElementById('resume').addEventListener('click', ()=>{
+  togglePause();
+});
+
+document.getElementById('pauseExit').addEventListener('click', ()=>{
+  paused = false;
+  playing = false;
+  document.getElementById('pauseOverlay').classList.remove('show');
+  btnPause.style.display = 'none';
+  try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
+});
+
+document.getElementById('winReplay').addEventListener('click', ()=>{
+  const winOverlay = document.getElementById('winOverlay');
+  if(winOverlay) winOverlay.classList.remove('show');
+  if(prePlayLevel) level = JSON.parse(JSON.stringify(prePlayLevel));
+  refreshEditorPreview();
+  setTimeout(()=>{ playLevel(); },150);
+});
+
+document.getElementById('winExit').addEventListener('click', ()=>{
+  const winOverlay = document.getElementById('winOverlay');
+  if(winOverlay) winOverlay.classList.remove('show');
+  playing = false;
+  btnPause.style.display = 'none';
+  try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
+});
+
+</script>
+</body>
+</html>
